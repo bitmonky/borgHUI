@@ -1850,7 +1850,8 @@ class BorgHUImemoryMgr {
       pass    : shard.pass,
       fptr    : shard.fptr,
       index   : shard.shardIdx,
-      from    : shard.from
+      from    : shard.from,
+      borgToken : JSON.stringify(this.net.wallet.getBorgToken())
     });
 
     const endPoint = `${service.endPoint}?${params.toString()}`;
