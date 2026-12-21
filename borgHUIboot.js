@@ -1670,15 +1670,15 @@ function doSendBorgMailSys() {
     parms: { mode: MODE }
   });
 }
-function doSendBorgGjexSys() {
+function doSendBorgGjexSys(base = null, quote = null) {
   hideDiv(`servSidePanel`);
   hideDiv(`transactionSpot`);
   showDiv("serviceMenu");
 
-  sendRequest({
-    req: "sendBorgGjexSys",
-    parms: { mode: MODE }
-  });
+  var parms = { mode: MODE };
+  if (base)  parms.base  = base;
+  if (quote) parms.quote = quote;
+  sendRequest({ req: "sendBorgGjexSys", parms: parms });
 }
 function doUpdateResByUrl(j) {
   console.log(`doUpdateResByUrl():: j`,j);
@@ -2060,4 +2060,3 @@ function getHttpConnection(){
 /************************************************************
  *  END OF TEMPLATE
  ************************************************************/
-

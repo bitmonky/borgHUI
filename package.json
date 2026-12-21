@@ -5,7 +5,7 @@
   "main": "borgHUIconduit.js",
   "scripts": {
     "start": "node borgHUIconduit.js",
-    "test": "node test/mailCrypto.test.js"
+    "test": "node test/mailCrypto.test.js && node test/gjex.test.js"
   },
   "author": "bitmonky",
   "license": "MIT",

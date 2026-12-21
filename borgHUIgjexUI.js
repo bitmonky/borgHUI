@@ -25,21 +25,10 @@ class BorgHUIGjexUI {
     console.log(`initGjexContextFromGET():: pairBase,pairQuote`,pairBase,pairQuote);
 
 
-    // Balances are pulled live so the header and the two order-entry
-    // panels show something real on first paint; the client module
-    // refreshes them again on load and after every fill.
-    let dogeBalance  = "0.000000000";
-    let shellBalance = "0.000000000";
-    try {
-      const b = {base: dogeBalance, quote: shellBalance}; //await this.net.wallet.getGjexBalances(pairBase, pairQuote);
-      if (b) {
-        dogeBalance  = b.base  || dogeBalance;
-        shellBalance = b.quote || shellBalance;
-      }
-    }
-    catch (err) {
-      console.log("initGjexContextFromGET():: balance lookup failed", err);
-    }
+    // Live balances are filled by BorgHUIGjexAPI.getBalances() in
+    // doRenderGjexSys(); these are safe defaults for a first paint.
+    const baseBalance = "0.000000000";
+    const quoteBalance = "0.000000000";
 
     // Optional: a fiat hint for the "($x.xx)" lines next to prices.
     // Left as 0 when unknown; the client drops the hint when it is 0.
@@ -49,8 +38,9 @@ class BorgHUIGjexUI {
       ownMUID,
       pairBase,
       pairQuote,
-      dogeBalance,
-      shellBalance,
+      baseBalance,
+      quoteBalance,
+      mockDoge: false,
       fiatPerQuote,
       sessISMOBILE
     };
@@ -93,12 +83,18 @@ class BorgHUIGjexUI {
   display: block;
   color: #888888;
   font-size: .8em;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.gjexStat {
+  min-width: 0;
 }
 .gjexStat span {
   display: block;
   color: white;
-  white-space: nowrap;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 
 .gjexOrderEntry {
@@ -357,6 +353,7 @@ class BorgHUIGjexUI {
       }
       .gjexTradeRow.gjexBid span:first-child { color: #8ec634; }
       .gjexTradeRow.gjexAsk span:first-child { color: #cc6666; }
+      .gjexTradeRow.gjexFill span:first-child { color: #aaaaaa; }
 
       .gjexResultSpot {
         min-height: 1.5em;

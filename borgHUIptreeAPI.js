@@ -282,6 +282,44 @@ class BorgHUIptreeAPI {
     });
   }
   // ------------------------------------------------------------
+  // BTRADER (GJEX)
+  // ------------------------------------------------------------
+  async btraderQryOrders(token, currency) {
+    return this._postJSON("btraderOrganCell", {
+      msg: { req: "qryOrders", data: { token, currency } }
+    });
+  }
+  async btraderQryTrades(token, currency, max = 50) {
+    return this._postJSON("btraderOrganCell", {
+      msg: { req: "qryTrades", data: { token, currency, max } }
+    });
+  }
+  async btraderQryMyOrders(token, currency, userId) {
+    return this._postJSON("btraderOrganCell", {
+      msg: { req: "qryMyOrders", data: { token, currency, userId } }
+    });
+  }
+  async btraderPlaceBuy(data) {
+    return this._postJSON("btraderOrganCell", {
+      msg: { req: "buy", data }
+    });
+  }
+  async btraderPlaceSell(data) {
+    return this._postJSON("btraderOrganCell", {
+      msg: { req: "sell", data }
+    });
+  }
+  async btraderCancelOrder(data) {
+    return this._postJSON("btraderOrganCell", {
+      msg: { req: "cancelOrder", data }
+    });
+  }
+  async btraderMatch(token, currency) {
+    return this._postJSON("btraderOrganCell", {
+      msg: { req: "match", data: { token, currency } }
+    });
+  }
+  // ------------------------------------------------------------
   // FTREE (FILE TREE)
   // ------------------------------------------------------------
 
@@ -738,4 +776,3 @@ class BorgHUIptreeAPI {
 }
 
 module.exports.BorgHUIptreeAPI = BorgHUIptreeAPI;
-

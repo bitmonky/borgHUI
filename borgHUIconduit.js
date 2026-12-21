@@ -33,6 +33,7 @@ const {BorgHUIptreeAPI}  = require("./borgHUIptreeAPI.js");
 const {BorgHUIFileMgrUI} = require("./borgHUIFileMgrUI.js");
 const {BorgHUIMailUI}    = require("./borgHUIMailUI.js");
 const {BorgHUIGjexUI}    = require("./borgHUIgjexUI.js");
+const {BorgHUIGjexAPI}   = require("./borgHUIgjexAPI.js");
 const {BorgHUIBorgPay}   = require("./borgHUIBorgPay.js");
 const borgMnemonic       = require("./borgHUIMnemonic.js");
 const {SecureMnemonicStorage} = borgMnemonic;
@@ -447,6 +448,7 @@ class bitMonkyWSrv extends  EventEmitter {
     this.UI         = new BorgHUIFileMgrUI(this);
     this.MailUI     = new BorgHUIMailUI(this);
     this.GjexUI     = new BorgHUIGjexUI(this);
+    this.GjexAPI    = new BorgHUIGjexAPI(this);
     this.BPay       = new BorgHUIBorgPay(this);
     this.wallet     = new bitMonkyWallet(this);
     this.wcj        = null; // wallet conf json data; 
@@ -957,7 +959,7 @@ class bitMonkyWSrv extends  EventEmitter {
            return;
          }
          if (j.req && j.req.indexOf('gjex') === 0) {
-           this.wallet.gjexHandleBorgEvent(j,res);
+           await this.GjexAPI.handleRequest(j,res);
            return;
          }
          if (j.req === "repoFileExists") {
@@ -2554,27 +2556,13 @@ class bitMonkyWallet{
     }
     res.end('doHandleBorgFileSys():: Failed.. no endpoint found');
   }
-  gjexHandleBorgEvent(msg,res){
-    console.log(`gjexHandleBorgEvent():: `,msg);
-    const jsCode = '';
-
-    const j = {
-      action : msg.req,
-      result : true,
-      html   : 'htm',
-      js     : jsCode,
-      jsID   : this.calculateHash(jsCode),
-      pMUID  : this.ownMUID
-    };
-
-    res.end(JSON.stringify(j));
-    return;
-  }
   async doHandleBorgGjexSys(m, res) {
     console.log(`doHandleBorgGjexSys():: `, m);
 
     if (m.req === 'sendBorgGjexSys') {
-      m.url = m.service.endPoint;
+      const base  = (m.parms && m.parms.base)  || 'SHELLS';
+      const quote = (m.parms && m.parms.quote) || 'DOGE';
+      m.url = `/whzon/bitMiner/sendBorgGjex.php?base=${encodeURIComponent(base)}&quote=${encodeURIComponent(quote)}`;
       await this.doRenderGjexSys(m, res);
       return;
     }
@@ -2596,6 +2584,7 @@ class bitMonkyWallet{
     const queryString = urlObj.search.replace(/^\?/, "");
 
     const ctx = await this.net.GjexUI.initGjexContextFromGET(queryString);
+    const balances = await this.net.GjexAPI.getBalances(ctx.pairBase, ctx.pairQuote);
 
     // 2. Build HTML
     const htm = await this.net.GjexUI.getGjexPage(queryString);
@@ -2606,13 +2595,14 @@ class bitMonkyWallet{
     // 4. Inject server-side values into the JS code
     jsCode =
       `// Injected by BorgHUI\n` +
-      `var ownMUID      = "${ctx.ownMUID}";\n` +
-      `var pairBase     = "${ctx.pairBase}";\n` +
-      `var pairQuote    = "${ctx.pairQuote}";\n` +
-      `var dogeBalance  = "${ctx.dogeBalance}";\n` +
-      `var shellBalance = "${ctx.shellBalance}";\n` +
-      `var fiatPerQuote = ${ctx.fiatPerQuote || 0};\n` +
-      `var queryString  = "${m.url.replace(/"/g, '\\"')}";\n\n` +
+      `var ownMUID       = ${JSON.stringify(ctx.ownMUID)};\n` +
+      `var pairBase      = ${JSON.stringify(ctx.pairBase)};\n` +
+      `var pairQuote     = ${JSON.stringify(ctx.pairQuote)};\n` +
+      `var baseBalance   = ${JSON.stringify(balances.baseBalance)};\n` +
+      `var quoteBalance  = ${JSON.stringify(balances.quoteBalance)};\n` +
+      `var mockDoge      = ${balances.mockDoge ? 'true' : 'false'};\n` +
+      `var fiatPerQuote  = ${JSON.stringify(Number(ctx.fiatPerQuote) || 0)};\n` +
+      `var queryString   = ${JSON.stringify(m.url)};\n\n` +
       jsCode;
 
     // 5. Build response object

@@ -5,7 +5,7 @@
 // into the #serviceMenu div.
 //
 // Injected before serving: ownMUID, pairBase, pairQuote,
-//   dogeBalance, shellBalance, queryString, fiatPerQuote
+//   baseBalance, quoteBalance, mockDoge, queryString, fiatPerQuote
 // -------------------------------------------------------
 
 // -------------------------------------------------------
@@ -43,6 +43,39 @@ function gjexEscape(str) {
     .replace(/'/g, '&#39;');
 }
 
+var GJEX_SCALE = 1000000000n;
+var GJEX_DEC_RE = /^\d+(?:\.\d{1,9})?$/;
+
+// Exact fixed-point input helpers.  Returns null for malformed/negative text.
+function gjexUnits(value) {
+  var s = String(value === null || value === undefined ? '' : value).trim();
+  if (!GJEX_DEC_RE.test(s)) return null;
+  var parts = s.split('.');
+  var whole = parts[0].replace(/^0+(?=\d)/, '');
+  if (whole.length > 20) return null;
+  var frac = ((parts[1] || '') + '000000000').slice(0, 9);
+  return BigInt(whole || '0') * GJEX_SCALE + BigInt(frac);
+}
+function gjexUnitsText(units) {
+  var padded = units.toString().padStart(10, '0');
+  return padded.slice(0, -9) + '.' + padded.slice(-9);
+}
+function gjexUnitsShort(units) {
+  var s = gjexUnitsText(units);
+  if (s.indexOf('.') !== -1) s = s.replace(/0+$/, '').replace(/\.$/, '');
+  return s || '0';
+}
+function gjexMulUnits(a, b) {
+  var p = a * b;
+  var q = p / GJEX_SCALE;
+  var r = p % GJEX_SCALE;
+  return r * 2n >= GJEX_SCALE ? q + 1n : q;
+}
+function gjexDivUnits(a, b) {
+  if (b === 0n) return 0n;
+  return (a * GJEX_SCALE) / b;
+}
+
 // Deterministic 9-decimal fixed point, matching the matching engine's
 // 1e9 scaling in btraderOrganObj.js. All display strings come out of
 // the engine already in this form; format only for cosmetics.
@@ -62,6 +95,17 @@ function gjexFmtShort(n, places) {
     s = s.replace(/0+$/, '').replace(/\.$/, '');
   }
   return s === '' ? '0' : s;
+}
+
+// Header totals are display-only, so round them to 4 decimals.  Parse and
+// round through the exact fixed-point helpers so large volumes keep every
+// integer digit.  Unparseable values fall back to their original text.
+function gjexFmt4(value) {
+  var units = gjexUnits(value);
+  if (units === null) return String(value === null || value === undefined ? '' : value);
+  var step = 100000n; // 10^(9-4)
+  var rounded = ((units + step / 2n) / step) * step;
+  return gjexUnitsText(rounded).slice(0, -5);
 }
 
 function gjexFmtTime(ts) {
@@ -97,14 +141,14 @@ function gjexHide(spotId) {
 // -------------------------------------------------------
 function gjexUpdateResByUrl(url, res, callbck) {
   sendRequest({
-    req: 'borgUpdateResByUrl',
-    parms: { mode: MODE, url: url, res: res },
+    req: 'sendBorgGjexSys',
+    parms: { mode: MODE, base: pairBase, quote: pairQuote },
     callbck: callbck || null
   });
 }
 
 function refreshGjexPage() {
-  gjexUpdateResByUrl('/whzon/bitMiner/sendBorgGjex.php?' + queryString, 'serviceMenu');
+  gjexUpdateResByUrl('/whzon/bitMiner/sendBorgGjex.php', 'serviceMenu');
 }
 
 function refreshOrderBook() {
@@ -143,11 +187,11 @@ function renderPairHeader() {
   h += "</div>";
 
   h += "<div class='gjexPairStats'>";
-  h += "<div class='gjexStat'><label>Last Price</label><span>" + gjexEscape(gjexLastPrice) + " " + gjexEscape(pairQuote) + "</span></div>";
+  h += "<div class='gjexStat'><label>Last Price</label><span>" + gjexEscape(gjexFmt4(gjexLastPrice)) + " " + gjexEscape(pairQuote) + "</span></div>";
   h += "<div class='gjexStat'><label>24h / 30d Change</label><span>" + gjexEscape(gjexChange24) + " / " + gjexEscape(gjexChange30) + "</span></div>";
-  h += "<div class='gjexStat'><label>24h Volume</label><span>" + gjexEscape(gjexVol24Base) + " " + gjexEscape(pairBase) + " / " + gjexEscape(gjexVol24Quote) + " " + gjexEscape(pairQuote) + "</span></div>";
-  h += "<div class='gjexStat'><label>30d Volume</label><span>" + gjexEscape(gjexVol30Base) + " " + gjexEscape(pairBase) + " / " + gjexEscape(gjexVol30Quote) + " " + gjexEscape(pairQuote) + "</span></div>";
-  h += "<div class='gjexStat'><label>Buy Depth</label><span>" + gjexEscape(gjexBuyDepth) + " " + gjexEscape(pairQuote) + "</span></div>";
+  h += "<div class='gjexStat'><label>24h Volume</label><span>" + gjexEscape(gjexFmt4(gjexVol24Base)) + " " + gjexEscape(pairBase) + " / " + gjexEscape(gjexFmt4(gjexVol24Quote)) + " " + gjexEscape(pairQuote) + "</span></div>";
+  h += "<div class='gjexStat'><label>30d Volume</label><span>" + gjexEscape(gjexFmt4(gjexVol30Base)) + " " + gjexEscape(pairBase) + " / " + gjexEscape(gjexFmt4(gjexVol30Quote)) + " " + gjexEscape(pairQuote) + "</span></div>";
+  h += "<div class='gjexStat'><label>Buy Depth</label><span>" + gjexEscape(gjexFmt4(gjexBuyDepth)) + " " + gjexEscape(pairQuote) + "</span></div>";
   h += "</div>";
 
   spot.innerHTML = h;
@@ -172,7 +216,8 @@ function renderOrderEntry() {
 
   h +=     "<div class='gjexYourLine'>";
   h +=       "Your <span class='gjexCoinTag'>" + gjexEscape(pairQuote) + ":</span>";
-  h +=       " <span class='gjexBalanceVal' id='gjexBuyBalance'>" + gjexEscape(shellBalance) + "</span>";
+  h +=       " <span class='gjexBalanceVal' id='gjexBuyBalance'>" + gjexEscape(quoteBalance) + "</span>";
+  if (mockDoge && pairQuote === 'DOGE') h += " <span title='Test balance'> (mock)</span>";
   h +=     "</div>";
 
   h +=     "<label class='gjexFieldLabel' for='gjexBuyPrice'>Price:</label>";
@@ -208,7 +253,8 @@ function renderOrderEntry() {
 
   h +=     "<div class='gjexYourLine'>";
   h +=       "Your <span class='gjexCoinTag'>" + gjexEscape(pairBase) + ":</span>";
-  h +=       " <span class='gjexBalanceVal' id='gjexSellBalance'>" + gjexEscape(dogeBalance) + "</span>";
+  h +=       " <span class='gjexBalanceVal' id='gjexSellBalance'>" + gjexEscape(baseBalance) + "</span>";
+  if (mockDoge && pairBase === 'DOGE') h += " <span title='Test balance'> (mock)</span>";
   h +=     "</div>";
 
   h +=     "<label class='gjexFieldLabel' for='gjexSellPrice'>Price:</label>";
@@ -280,48 +326,61 @@ function gjexOnSlider(sliderId, pctId) {
 
   if (sliderId === 'gjexBuySlider') {
     // Buy: slider controls how much of the quote balance to spend.
-    var bal = Number(shellBalance) || 0;
-    var price = Number(document.getElementById('gjexBuyPrice').value) || 0;
-    if (price > 0) {
-      var spend = bal * (pct / 100);
-      var amt   = spend / price;
-      document.getElementById('gjexBuyAmt').value = gjexFmtShort(amt);
+    var balUnits = gjexUnits(quoteBalance) || 0n;
+    var priceUnits = gjexUnits(document.getElementById('gjexBuyPrice').value);
+    if (priceUnits && priceUnits > 0n) {
+      var spend = balUnits * BigInt(pct) / 100n;
+      var amt   = gjexDivUnits(spend, priceUnits);
+      document.getElementById('gjexBuyAmt').value = gjexUnitsShort(amt);
       gjexOnBuyInput();
     }
   } else {
     // Sell: slider controls how much of the base balance to sell.
-    var balB = Number(dogeBalance) || 0;
-    var amtB = balB * (pct / 100);
-    document.getElementById('gjexSellAmt').value = gjexFmtShort(amtB);
+    var balB = gjexUnits(baseBalance) || 0n;
+    var amtB = balB * BigInt(pct) / 100n;
+    document.getElementById('gjexSellAmt').value = gjexUnitsShort(amtB);
     gjexOnSellInput();
   }
 }
 function gjexOnBuyInput() {
-  var p = parseFloat(document.getElementById('gjexBuyPrice').value) || 0;
-  var a = parseFloat(document.getElementById('gjexBuyAmt').value)   || 0;
-  var t = p * a;
+  var pText = document.getElementById('gjexBuyPrice').value;
+  var aText = document.getElementById('gjexBuyAmt').value;
+  var pUnits = gjexUnits(pText);
+  var aUnits = gjexUnits(aText);
+  var p = parseFloat(pText) || 0;
+  var a = parseFloat(aText) || 0;
+  var t = pUnits !== null && aUnits !== null ? gjexMulUnits(pUnits, aUnits) : 0n;
 
-  document.getElementById('gjexBuyTotal').value  = gjexFmtShort(t);
+  document.getElementById('gjexBuyTotal').value  = gjexUnitsShort(t);
   document.getElementById('gjexBuyPriceFiat').innerHTML = gjexFiat(p, 1);
   document.getElementById('gjexBuyTotalFiat').innerHTML = gjexFiat(p, a);
 }
 
 function gjexOnSellInput() {
-  var p = parseFloat(document.getElementById('gjexSellPrice').value) || 0;
-  var a = parseFloat(document.getElementById('gjexSellAmt').value)   || 0;
-  var t = p * a;
+  var pText = document.getElementById('gjexSellPrice').value;
+  var aText = document.getElementById('gjexSellAmt').value;
+  var pUnits = gjexUnits(pText);
+  var aUnits = gjexUnits(aText);
+  var p = parseFloat(pText) || 0;
+  var a = parseFloat(aText) || 0;
+  var t = pUnits !== null && aUnits !== null ? gjexMulUnits(pUnits, aUnits) : 0n;
 
-  document.getElementById('gjexSellTotal').value  = gjexFmtShort(t);
+  document.getElementById('gjexSellTotal').value  = gjexUnitsShort(t);
   document.getElementById('gjexSellPriceFiat').innerHTML = gjexFiat(p, 1);
   document.getElementById('gjexSellTotalFiat').innerHTML = gjexFiat(p, a);
 }
 function gjexPlaceBuy() {
   var price = (document.getElementById('gjexBuyPrice').value || '').trim();
   var amt   = (document.getElementById('gjexBuyAmt').value   || '').trim();
-  if (!price || !amt) { alert('Price And Amount Are Required'); return; }
+  var priceUnits = gjexUnits(price);
+  var amtUnits = gjexUnits(amt);
+  if (priceUnits === null || amtUnits === null || priceUnits <= 0n || amtUnits <= 0n) {
+    alert('Enter A Positive Price And Amount With Up To 9 Decimal Places');
+    return;
+  }
 
-  var total = Number(price) * Number(amt);
-  if (total > Number(shellBalance)) {
+  var totalUnits = gjexMulUnits(priceUnits, amtUnits);
+  if (totalUnits > (gjexUnits(quoteBalance) || 0n)) {
     alert('Not Enough ' + pairQuote + ' To Cover This Buy Order');
     return;
   }
@@ -334,9 +393,8 @@ function gjexPlaceBuy() {
     parms: {
       base  : pairBase,
       quote : pairQuote,
-      maxPrice : price,
-      quoteAmt : gjexFmt(total),
-      token : pairBase
+      maxPrice : gjexUnitsText(priceUnits),
+      baseQty  : gjexUnitsText(amtUnits)
     }
   });
 }
@@ -344,9 +402,14 @@ function gjexPlaceBuy() {
 function gjexPlaceSell() {
   var price = (document.getElementById('gjexSellPrice').value || '').trim();
   var amt   = (document.getElementById('gjexSellAmt').value   || '').trim();
-  if (!price || !amt) { alert('Price And Amount Are Required'); return; }
+  var priceUnits = gjexUnits(price);
+  var amtUnits = gjexUnits(amt);
+  if (priceUnits === null || amtUnits === null || priceUnits <= 0n || amtUnits <= 0n) {
+    alert('Enter A Positive Price And Amount With Up To 9 Decimal Places');
+    return;
+  }
 
-  if (Number(amt) > Number(dogeBalance)) {
+  if (amtUnits > (gjexUnits(baseBalance) || 0n)) {
     alert('Not Enough ' + pairBase + ' To Cover This Sell Order');
     return;
   }
@@ -359,9 +422,8 @@ function gjexPlaceSell() {
     parms: {
       base     : pairBase,
       quote    : pairQuote,
-      minPrice : price,
-      baseQty  : gjexFmt(amt),
-      token    : pairBase
+      minPrice : gjexUnitsText(priceUnits),
+      baseQty  : gjexUnitsText(amtUnits)
     }
   });
 }
@@ -370,22 +432,22 @@ function gjexPlaceSell() {
 // Order book (buys + sells) with running sums
 // -------------------------------------------------------
 function gjexBuildSum(rows) {
-  var sum = 0;
+  var sum = 0n;
   rows.forEach(function(r) {
-    sum += Number(r.price) * Number(r.amt);
+    sum += gjexMulUnits(gjexUnits(r.price) || 0n, gjexUnits(r.amt) || 0n);
     r.sum = sum;
   });
   return rows;
 }
 
 function gjexBookRowHTML(side, r, maxSum) {
-  var depthPct = maxSum > 0 ? Math.min(100, (r.sum / maxSum) * 100) : 0;
+  var depthPct = maxSum > 0n ? Math.min(100, Number(r.sum * 10000n / maxSum) / 100) : 0;
   var color    = side === 'buy' ? 'gjexBid' : 'gjexAsk';
   var h = "<div class='gjexBookRow " + color + "'>";
   h += "<div class='gjexDepthBar' style='width:" + depthPct.toFixed(2) + "%;'></div>";
   h += "<span class='gjexColPrice'>" + gjexEscape(r.price) + "</span>";
   h += "<span class='gjexColAmt'>"   + gjexEscape(r.amt)   + "</span>";
-  h += "<span class='gjexColSum'>"   + gjexFmtShort(r.sum) + "</span>";
+  h += "<span class='gjexColSum'>"   + gjexUnitsShort(r.sum) + "</span>";
   h += "</div>";
   return h;
 }
@@ -401,8 +463,8 @@ function renderOrderBook() {
   var sRows = gjexBuildSum(gjexSells.slice());
   var bRows = gjexBuildSum(gjexBuys.slice());
 
-  var maxS = sRows.reduce(function(m, r) { return Math.max(m, r.sum); }, 0);
-  var maxB = bRows.reduce(function(m, r) { return Math.max(m, r.sum); }, 0);
+  var maxS = sRows.reduce(function(m, r) { return r.sum > m ? r.sum : m; }, 0n);
+  var maxB = bRows.reduce(function(m, r) { return r.sum > m ? r.sum : m; }, 0n);
 
   var sh = "<div class='gjexBookTitle'>Sell Orders</div>";
   sh += "<div class='gjexBookHead'><span>Price</span><span>Amount</span><span>Sum</span></div>";
@@ -411,7 +473,7 @@ function renderOrderBook() {
   } else {
     for (var i = sRows.length - 1; i >= 0; i--) sh += gjexBookRowHTML('sell', sRows[i], maxS);
   }
-  sh += "<div class='gjexBookTotal'>Total: " + gjexFmtShort(maxS) + " " + gjexEscape(pairBase) + "</div>";
+  sh += "<div class='gjexBookTotal'>Total: " + gjexUnitsShort(maxS) + " " + gjexEscape(pairBase) + "</div>";
   sells.innerHTML = sh;
 
   var bh = "<div class='gjexBookTitle'>Buy Orders</div>";
@@ -421,7 +483,7 @@ function renderOrderBook() {
   } else {
     for (var j = 0; j < bRows.length; j++) bh += gjexBookRowHTML('buy', bRows[j], maxB);
   }
-  bh += "<div class='gjexBookTotal'>Total: " + gjexFmtShort(maxB) + " " + gjexEscape(pairQuote) + "</div>";
+  bh += "<div class='gjexBookTotal'>Total: " + gjexUnitsShort(maxB) + " " + gjexEscape(pairQuote) + "</div>";
   buys.innerHTML = bh;
 }
 // -------------------------------------------------------
@@ -437,7 +499,7 @@ function renderTrades() {
     h += "<div class='gjexBookEmpty'>No trades yet.</div>";
   } else {
     gjexTrades.forEach(function(t) {
-      var cls = (t.type === 'Buy') ? 'gjexBid' : 'gjexAsk';
+      var cls = (t.type === 'Buy') ? 'gjexBid' : ((t.type === 'Sell') ? 'gjexAsk' : 'gjexFill');
       h += "<div class='gjexTradeRow " + cls + "'>";
       h += "<span>" + gjexEscape(t.type) + "</span>";
       h += "<span>" + gjexEscape(t.price) + "</span>";
@@ -469,7 +531,7 @@ function renderMyOrders() {
       h += "<span>" + gjexEscape(o.price) + "</span>";
       h += "<span>" + gjexEscape(o.amt) + "</span>";
       h += "<span>" + gjexEscape(o.filled || '0') + "</span>";
-      h += "<span><a href='javascript:gjexCancelOrder(\"" + gjexEscape(o.id) + "\");'>cancel</a></span>";
+      h += "<span><a href='#' data-gjex-id=\"" + gjexEscape(o.id) + "\" data-gjex-side='buy' onclick='return gjexCancelFromLink(this);'>cancel</a></span>";
       h += "</div>";
     });
     (gjexMySells || []).forEach(function(o) {
@@ -478,16 +540,24 @@ function renderMyOrders() {
       h += "<span>" + gjexEscape(o.price) + "</span>";
       h += "<span>" + gjexEscape(o.amt) + "</span>";
       h += "<span>" + gjexEscape(o.filled || '0') + "</span>";
-      h += "<span><a href='javascript:gjexCancelOrder(\"" + gjexEscape(o.id) + "\");'>cancel</a></span>";
+      h += "<span><a href='#' data-gjex-id=\"" + gjexEscape(o.id) + "\" data-gjex-side='sell' onclick='return gjexCancelFromLink(this);'>cancel</a></span>";
       h += "</div>";
     });
   }
   spot.innerHTML = h;
 }
 
-function gjexCancelOrder(orderId) {
+function gjexCancelFromLink(el) {
+  gjexCancelOrder(el.getAttribute('data-gjex-id'), el.getAttribute('data-gjex-side'));
+  return false;
+}
+
+function gjexCancelOrder(orderId, side) {
   if (!confirm('Cancel This Order?')) return;
-  sendRequest({ req: 'gjexCancelOrder', parms: { orderId: orderId } });
+  sendRequest({
+    req: 'gjexCancelOrder',
+    parms: { orderId: orderId, side: side, base: pairBase, quote: pairQuote }
+  });
 }
 
 // -------------------------------------------------------
@@ -517,8 +587,11 @@ function gjexHandlerPlaceSell(j) {
 }
 
 function gjexHandlerCancel(j) {
-  if (j.result) refreshEverything();
-  else alert('Cancel Failed: ' + (j.error || 'unknown'));
+  if (j.result) {
+    refreshEverything();
+  } else {
+    alert('Cancel Failed: ' + (j.error || 'unknown'));
+  }
 }
 
 function gjexHandlerBook(j) {
@@ -526,6 +599,12 @@ function gjexHandlerBook(j) {
   gjexSells = (j.sells || []).map(function(r) { return { price: r.price, amt: r.amt, sum: 0 }; });
   if (j.lastPrice) gjexLastPrice = j.lastPrice;
   if (j.buyDepth)  gjexBuyDepth  = j.buyDepth;
+  if (typeof j.change24 === 'string')    gjexChange24 = j.change24;
+  if (typeof j.change30 === 'string')    gjexChange30 = j.change30;
+  if (typeof j.vol24Base === 'string')   gjexVol24Base = j.vol24Base;
+  if (typeof j.vol24Quote === 'string')  gjexVol24Quote = j.vol24Quote;
+  if (typeof j.vol30Base === 'string')   gjexVol30Base = j.vol30Base;
+  if (typeof j.vol30Quote === 'string')  gjexVol30Quote = j.vol30Quote;
   renderOrderBook();
   renderPairHeader();
 }
@@ -542,13 +621,14 @@ function gjexHandlerMyOrders(j) {
 }
 
 function gjexHandlerBalances(j) {
-  if (typeof j.dogeBalance  !== 'undefined') dogeBalance  = j.dogeBalance;
-  if (typeof j.shellBalance !== 'undefined') shellBalance = j.shellBalance;
+  if (typeof j.baseBalance  !== 'undefined') baseBalance  = j.baseBalance;
+  if (typeof j.quoteBalance !== 'undefined') quoteBalance = j.quoteBalance;
+  if (typeof j.mockDoge     !== 'undefined') mockDoge     = j.mockDoge;
 
   var bq = document.getElementById('gjexBuyBalance');
-  if (bq) bq.innerHTML = gjexEscape(shellBalance);
+  if (bq) bq.innerHTML = gjexEscape(quoteBalance);
   var sb = document.getElementById('gjexSellBalance');
-  if (sb) sb.innerHTML = gjexEscape(dogeBalance);
+  if (sb) sb.innerHTML = gjexEscape(baseBalance);
 
   gjexOnBuyInput();
   gjexOnSellInput();
@@ -577,6 +657,19 @@ function gjexBoot() {
   renderTrades();
   renderMyOrders();
   refreshEverything();
+  // This module is re-injected as a script on every GJEX page load. Keep the
+  // timer on window so an earlier interval is cleared before starting a new
+  // one, and close over the local handle when stopping on navigation.
+  if (window.__gjexPollTimer) clearInterval(window.__gjexPollTimer);
+  var pollTimer = setInterval(function() {
+    if (!document.getElementById('gjexOrderEntry')) {
+      clearInterval(pollTimer);
+      if (window.__gjexPollTimer === pollTimer) window.__gjexPollTimer = null;
+      return;
+    }
+    refreshEverything();
+  }, 10000);
+  window.__gjexPollTimer = pollTimer;
 }
 
 window.addEventListener('load', function() {
