@@ -314,6 +314,11 @@ class BorgHUIptreeAPI {
       msg: { req: "cancelOrder", data }
     });
   }
+  async btraderEscrowInfo(data = {}) {
+    return this._postJSON("btraderOrganCell", {
+      msg: { req: "escrowInfo", data }
+    });
+  }
   async btraderMatch(token, currency) {
     return this._postJSON("btraderOrganCell", {
       msg: { req: "match", data: { token, currency } }

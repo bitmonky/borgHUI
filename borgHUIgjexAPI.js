@@ -1,5 +1,7 @@
 'use strict';
 
+const crypto = require('crypto');
+
 /*
  * Server-side GJEX adapter.
  *
@@ -127,7 +129,14 @@ class BorgHUIGjexAPI {
   async _shellBalance() {
     try {
       const result = await this.net.PTree.peerPaysGetMyBalance(this.net.wallet.ownMUID);
-      const balance = result && result.json && result.json.balance;
+      // Match the peerPays contract used by the BorgIOS cells: only trust a
+      // clean transport response whose userBalance query succeeded. Any
+      // error/timeout/negative result fails closed to zero.
+      if (!result || result.error !== false || Number(result.status) !== 200 ||
+          !result.json || result.json.result !== true) {
+        return '0.000000000';
+      }
+      const balance = result.json.balance;
       const value = balance && typeof balance === 'object' ? balance.balance : balance;
       if (value === undefined || value === null) return '0.000000000';
       return unitsToString(parseUnits(value, 'SHELLS balance'));
@@ -246,6 +255,17 @@ class BorgHUIGjexAPI {
           });
         }
 
+        case 'gjexEscrowInfo': {
+          const info = await this._call('btraderEscrowInfo', { base, quote });
+          return this._send(res, {
+            action,
+            result: true,
+            address: info.address,
+            custodians: info.custodians,
+            token: info.token
+          });
+        }
+
         case 'gjexPlaceBuy': {
           const priceUnits = positiveUnits(p.maxPrice, 'maxPrice');
           let baseUnits;
@@ -285,12 +305,40 @@ class BorgHUIGjexAPI {
             return this._fail(res, action, `Not enough ${base} to cover this sell order`);
           }
 
+          // The seller's SHELLS are held by the BTrader escrow wallet.  The
+          // user's local HUI wallet signs the deposit payment; BTrader
+          // verifies it, relays it to peerPays, and only then lists the sell.
+          const escrow = await this._call('btraderEscrowInfo', { base, quote });
+          if (!escrow.address) throw new Error('BTrader escrow deposit address is not available');
+          const unixTime = Date.now();
+          const payment = {
+            pacID: 1,
+            to: escrow.address,
+            from: ownMUID,
+            amount: unitsToString(baseUnits),
+            unixTime: unixTime,
+            date: new Date(unixTime).toISOString().replace('T', ' ').replace('Z', '')
+          };
+          const paymentText = JSON.stringify(payment);
+          const deposit = {
+            from: ownMUID,
+            payment: payment,
+            auth: {
+              tx: crypto.createHash('sha256').update(paymentText).digest('hex'),
+              signature: this.net.wallet.signToken(paymentText),
+              pubKey: this.net.wallet.publicKey
+            },
+            status: 0,
+            nCopies: 3
+          };
+
           const r = await this._call('btraderPlaceSell', {
             userId   : ownMUID,
             token    : base,
             currency : quote,
             minPrice : unitsToString(priceUnits),
-            baseQty  : unitsToString(baseUnits)
+            baseQty  : unitsToString(baseUnits),
+            deposit  : deposit
           });
           return this._send(res, { action, result: true, orderId: r.orderId });
         }
@@ -314,7 +362,7 @@ class BorgHUIGjexAPI {
       }
     }
     catch (err) {
-      console.error('BorgHUIGjexAPI.handleRequest():: ', err.message || err);
+      console.error('BorgHUIGjexAPI.handleRequest():: ',j, err.stack || err.message || err);
       return this._fail(res, action, err.message || 'GJEX request failed');
     }
   }

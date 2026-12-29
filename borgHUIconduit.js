@@ -246,21 +246,28 @@ class BorgPortal {
       this.portals = [];
     }
   }
-  testConnect(url) {
+  testConnect(url,netName) {
      url = `https://${url}`;
+     console.log(`testConnect(url):: `,netName,url);
      return new Promise((resolve) => {
-      const options = {
-        method: 'HEAD',
-        agent: new https.Agent({ rejectUnauthorized: false }) 
-      };
+       const options = {
+         method: 'HEAD',
+         agent: new https.Agent({ rejectUnauthorized: false }) 
+       };
+      
+       const req = https.request(url, { ...options, timeout: 500 }, (res) => {
+         //console.log(url,res.statusCode);
+         resolve(res.statusCode === 200 || res.statusCode === 405);
+       });
+ 
+       req.on('timeout', () => {
+         console.log(`testConnect():: timeout `,netName,url);
+         req.destroy();
+         resolve(false);
+       });
 
-      const req = https.request(url, options, (res) => {
-        //console.log(url,res.statusCode);
-        resolve(res.statusCode === 200 || res.statusCode === 405);
-      });
-
-      req.on('error', () => resolve(false));
-      req.end();
+       req.on('error', () => resolve(false));
+       req.end();
     });
   }
   updatePortals(pAPI){
@@ -310,6 +317,7 @@ class BorgPortal {
     return {port: this.portals[index].recpPort,wsSoc:this.portals[index].wsPort, nodes:[...this.portals[index].activeNodes]};
   }
   async selectPortal(netName) {
+    console.log(`selectPortal(netName)`,netName);
     const index = this.portals.findIndex(portal => portal.netName === netName);
     if (index === -1) {
       return { host: 'localhost', port: 80 };
@@ -327,7 +335,7 @@ class BorgPortal {
 
       const target = `${host}:${port}`;
 
-      const isConnected = await this.testConnect(target);
+      const isConnected = await this.testConnect(target,netName);
 
       if (isConnected) {
         //console.log(`Successful HTTPS connection: ${target}`);
