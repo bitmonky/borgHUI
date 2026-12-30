@@ -1761,7 +1761,7 @@ function getDogeBalanceHTML(doge) {
   var title  = doge && doge.dogeAddress
     ? " title='" + borgDogeEscape(doge.dogeAddress) + "'" : '';
   return " <span style='color:#666666;'>|</span> " +
-    "<span id='dogeBalanceSpot' data-status='" + status + "'" + title + ">DOGE Balance: <span class='mkyMoney" +
+    "<span id='dogeBalanceSpot' data-status='" + status + "'" + title + ">DOGE Balance: <span class='mkyMoney'>" +
     borgDogeBalanceHTML(doge) + "</span></span>";
 }
 
