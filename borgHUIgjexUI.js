@@ -40,7 +40,6 @@ class BorgHUIGjexUI {
       pairQuote,
       baseBalance,
       quoteBalance,
-      mockDoge: false,
       fiatPerQuote,
       sessISMOBILE
     };

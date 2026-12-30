@@ -11,23 +11,17 @@ This node.js application runs on your machine allowing you to access BorgIOS usi
 
 To use just run node borgHUIconduit.js  and then open your browser to http://localhost
 
-### GJEX test balances
+### GJEX balances
 
-The GJEX trading screen currently uses a mock DOGE balance while the real DOGE
-wallet integration is pending. The mock defaults to `1000.000000000` DOGE and
-can be changed for a test run:
+The GJEX trading screen uses the user's real DOGE ledger account balance from
+the borgDogeNodeCell network. For the default `SHELLS / DOGE` pair, DOGE is the
+quote asset and SHELLS is the base asset. The SHELLS balance comes from the
+peerPays ledger.
 
-```
-$env:BORGHUI_MOCK_DOGE_BALANCE = "2500"
-node borgHUIconduit.js
-```
-
-On POSIX shells use `BORGHUI_MOCK_DOGE_BALANCE=2500 node borgHUIconduit.js`.
-
-The base-asset balance (for the default `SHELLS / DOGE` pair this is SHELLS)
-comes from the peerPays ledger. An existing btrader database must have
-`BorgIOS/nodeJS/src/btraderMigration.sql` applied once so order owner ids can
-hold BorgHUI's Base58 MUIDs.
+At startup BorgHUI asks a DOGE node to find the account for the local Borg MUID,
+or create a new deposit address with an opening balance of zero DOGE. An
+existing btrader database must have `BorgIOS/nodeJS/src/btraderMigration.sql`
+applied once so order owner ids can hold BorgHUI's Base58 MUIDs.
 
 
 Disclaimer: This project is experimental and under active development. BorgHUI Conduit may contain bugs, incomplete features, or breaking changes. It is not intended for production use, and no guarantees are made regarding reliability, data integrity, or security.

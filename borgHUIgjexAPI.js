@@ -15,7 +15,6 @@ const DECIMAL_RE = /^\d+(?:\.\d{1,9})?$/;
 const PAIR_RE = /^[A-Za-z0-9._-]{1,45}$/;
 const DEFAULT_BASE = 'SHELLS';
 const DEFAULT_QUOTE = 'DOGE';
-const DEFAULT_MOCK_DOGE = '1000.000000000';
 
 function parseUnits(value, label = 'value') {
   let str;
@@ -97,9 +96,8 @@ function calculateStats(trades = [], now = Date.now()) {
 }
 
 class BorgHUIGjexAPI {
-  constructor(net, options = {}) {
+  constructor(net) {
     this.net = net;
-    this.env = options.env || process.env;
   }
 
   _send(res, payload) {
@@ -118,12 +116,6 @@ class BorgHUIGjexAPI {
     if (!PAIR_RE.test(base)) throw new Error('Invalid base token');
     if (!PAIR_RE.test(quote)) throw new Error('Invalid quote currency');
     return { base, quote };
-  }
-
-  _mockDogeBalance() {
-    const raw = this.env.BORGHUI_MOCK_DOGE_BALANCE;
-    const value = raw === undefined || raw === '' ? DEFAULT_MOCK_DOGE : raw;
-    return unitsToString(parseUnits(value, 'BORGHUI_MOCK_DOGE_BALANCE'));
   }
 
   async _shellBalance() {
@@ -147,6 +139,21 @@ class BorgHUIGjexAPI {
     }
   }
 
+  async _dogeSummary() {
+    const api = this.net && this.net.DogeAPI;
+    if (!api) {
+      return { status: 'unavailable', available: '0.00000000', balance: '0.00000000', dogeAddress: null, updatedAt: 0 };
+    }
+    try {
+      if (typeof api.getFreshSummary === 'function') return await api.getFreshSummary();
+      if (typeof api.getSummary === 'function') return api.getSummary();
+    }
+    catch (err) {
+      console.error('BorgHUIGjexAPI._dogeSummary():: ', err.message || err);
+    }
+    return { status: 'offline', available: '0.00000000', balance: '0.00000000', dogeAddress: null, updatedAt: 0 };
+  }
+
   async getBalances(base = DEFAULT_BASE, quote = DEFAULT_QUOTE) {
     const baseCode = String(base).toUpperCase();
     const quoteCode = String(quote).toUpperCase();
@@ -155,16 +162,32 @@ class BorgHUIGjexAPI {
       if (cachedShell === null) cachedShell = await this._shellBalance();
       return cachedShell;
     };
+
+    const usesDoge = baseCode === 'DOGE' || quoteCode === 'DOGE';
+    const doge = usesDoge ? await this._dogeSummary() : null;
+    let dogeSpendable = '0.000000000';
+    if (doge) {
+      try {
+        const dogeSource = doge.available !== undefined && doge.available !== null
+          ? doge.available : (doge.balance || '0');
+        dogeSpendable = unitsToString(parseUnits(dogeSource, 'DOGE balance'));
+      }
+      catch (err) {
+        console.error('BorgHUIGjexAPI.getBalances(DOGE):: ', err.message || err);
+      }
+    }
+
     const resolve = async (code) => {
-      if (code === 'SHELLS') return { value: await shell(), mocked: false };
-      if (code === 'DOGE') return { value: this._mockDogeBalance(), mocked: true };
-      return { value: '0.000000000', mocked: false };
+      if (code === 'SHELLS') return await shell();
+      if (code === 'DOGE') return dogeSpendable;
+      return '0.000000000';
     };
     const [baseBalance, quoteBalance] = await Promise.all([resolve(baseCode), resolve(quoteCode)]);
     return {
-      baseBalance : baseBalance.value,
-      quoteBalance: quoteBalance.value,
-      mockDoge    : baseBalance.mocked || quoteBalance.mocked
+      baseBalance : baseBalance,
+      quoteBalance: quoteBalance,
+      dogeStatus  : doge ? (doge.status || 'unknown') : 'not_used',
+      dogeAddress : doge ? (doge.dogeAddress || null) : null
     };
   }
 
@@ -251,7 +274,8 @@ class BorgHUIGjexAPI {
             result: true,
             baseBalance : balances.baseBalance,
             quoteBalance: balances.quoteBalance,
-            mockDoge    : balances.mockDoge
+            dogeStatus  : balances.dogeStatus,
+            dogeAddress : balances.dogeAddress
           });
         }
 
@@ -283,6 +307,9 @@ class BorgHUIGjexAPI {
 
           const totalUnits = mulUnits(priceUnits, baseUnits);
           const balances = await this.getBalances(base, quote);
+          if (String(quote).toUpperCase() === 'DOGE' && balances.dogeStatus !== 'ready') {
+            return this._fail(res, action, 'DOGE balance is unavailable for trading (DOGE node offline)');
+          }
           if (totalUnits > parseUnits(balances.quoteBalance, 'quote balance')) {
             return this._fail(res, action, `Not enough ${quote} to cover this buy order`);
           }
@@ -301,6 +328,9 @@ class BorgHUIGjexAPI {
           const priceUnits = positiveUnits(p.minPrice, 'minPrice');
           const baseUnits = positiveUnits(p.baseQty, 'baseQty');
           const balances = await this.getBalances(base, quote);
+          if (String(base).toUpperCase() === 'DOGE' && balances.dogeStatus !== 'ready') {
+            return this._fail(res, action, 'DOGE balance is unavailable for trading (DOGE node offline)');
+          }
           if (baseUnits > parseUnits(balances.baseBalance, 'base balance')) {
             return this._fail(res, action, `Not enough ${base} to cover this sell order`);
           }

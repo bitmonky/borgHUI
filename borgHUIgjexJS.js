@@ -5,7 +5,7 @@
 // into the #serviceMenu div.
 //
 // Injected before serving: ownMUID, pairBase, pairQuote,
-//   baseBalance, quoteBalance, mockDoge, queryString, fiatPerQuote
+//   baseBalance, quoteBalance, queryString, fiatPerQuote
 // -------------------------------------------------------
 
 // -------------------------------------------------------
@@ -217,7 +217,6 @@ function renderOrderEntry() {
   h +=     "<div class='gjexYourLine'>";
   h +=       "Your <span class='gjexCoinTag'>" + gjexEscape(pairQuote) + ":</span>";
   h +=       " <span class='gjexBalanceVal' id='gjexBuyBalance'>" + gjexEscape(quoteBalance) + "</span>";
-  if (mockDoge && pairQuote === 'DOGE') h += " <span title='Test balance'> (mock)</span>";
   h +=     "</div>";
 
   h +=     "<label class='gjexFieldLabel' for='gjexBuyPrice'>Price:</label>";
@@ -254,7 +253,6 @@ function renderOrderEntry() {
   h +=     "<div class='gjexYourLine'>";
   h +=       "Your <span class='gjexCoinTag'>" + gjexEscape(pairBase) + ":</span>";
   h +=       " <span class='gjexBalanceVal' id='gjexSellBalance'>" + gjexEscape(baseBalance) + "</span>";
-  if (mockDoge && pairBase === 'DOGE') h += " <span title='Test balance'> (mock)</span>";
   h +=     "</div>";
 
   h +=     "<label class='gjexFieldLabel' for='gjexSellPrice'>Price:</label>";
@@ -623,7 +621,6 @@ function gjexHandlerMyOrders(j) {
 function gjexHandlerBalances(j) {
   if (typeof j.baseBalance  !== 'undefined') baseBalance  = j.baseBalance;
   if (typeof j.quoteBalance !== 'undefined') quoteBalance = j.quoteBalance;
-  if (typeof j.mockDoge     !== 'undefined') mockDoge     = j.mockDoge;
 
   var bq = document.getElementById('gjexBuyBalance');
   if (bq) bq.innerHTML = gjexEscape(quoteBalance);

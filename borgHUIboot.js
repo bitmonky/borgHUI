@@ -56,6 +56,10 @@ function handleBorgMsg(msg){
     gjexHandleBorgEvent(msg);
     return;
   }
+  if (msg.req === 'dogeAccountUpdate') {
+    doUpdateDogeBalance(msg.doge || msg);
+    return;
+  }
 
   if (msg.req === 'updateUpload'){
     doUpdateUpload(msg);
@@ -1731,6 +1735,65 @@ function getAddressSpot(j) {
  *  ACCOUNT INFO DISPLAY
  ************************************************************/
 
+function borgDogeEscape(value) {
+  return String(value === null || value === undefined ? '' : value)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function borgDogeBalanceHTML(doge) {
+  if (!doge) return "checking…";
+  var status = doge.status || 'loading';
+  var balance = borgDogeEscape(doge.balance || '0.00000000');
+  if (status === 'ready') return balance + ' DOGE';
+  if (status === 'loading' || status === 'idle') return 'checking…';
+  if (doge.dogeAddress) {
+    return balance + " DOGE <span style='color:#aaaaaa;'>(offline — last known)</span>";
+  }
+  return "unavailable <span style='color:#aaaaaa;'>(offline)</span>";
+}
+
+function getDogeBalanceHTML(doge) {
+  var status = borgDogeEscape((doge && doge.status) || 'loading');
+  var title  = doge && doge.dogeAddress
+    ? " title='" + borgDogeEscape(doge.dogeAddress) + "'" : '';
+  return " <span style='color:#666666;'>|</span> " +
+    "<span id='dogeBalanceSpot' data-status='" + status + "'" + title + ">DOGE Balance: <span class='mkyMoney" +
+    borgDogeBalanceHTML(doge) + "</span></span>";
+}
+
+function borgDogeAddressText(doge) {
+  if (doge && doge.dogeAddress) return String(doge.dogeAddress);
+  var status = doge && doge.status;
+  if (!doge || status === 'loading' || status === 'idle') return 'checking…';
+  return 'not available';
+}
+
+function getDogeDepositAddressHTML(doge) {
+  var status = borgDogeEscape((doge && doge.status) || 'loading');
+  return "<div id='dogeDepositAddressSpot' data-status='" + status +
+    "' style='margin-top:0.25em;'>Doge Deposit Address: " +
+    "<span class='mkyMoney' ID='dogeDepositAddress'>" +
+    borgDogeEscape(borgDogeAddressText(doge)) + "</span></div>";
+}
+
+function doUpdateDogeBalance(doge) {
+  var spot = document.getElementById('dogeBalanceSpot');
+  if (doge && spot) {
+    spot.setAttribute('data-status', doge.status || 'loading');
+    if (doge.dogeAddress) spot.setAttribute('title', doge.dogeAddress);
+    spot.innerHTML = 'DOGE Balance:  <span class="mkyMoney">' + borgDogeBalanceHTML(doge) + '</span>';
+  }
+
+  var addressSpot = document.getElementById('dogeDepositAddress');
+  var addressWrap = document.getElementById('dogeDepositAddressSpot');
+  if (addressSpot && doge) addressSpot.textContent = borgDogeAddressText(doge);
+  if (addressWrap && doge) addressWrap.setAttribute('data-status', doge.status || 'loading');
+}
+
 function doShowAccountInfo(j) {
   console.log(`Borg Identity():: `,j);
   borgMUID    = j.pMUID;
@@ -1752,7 +1815,8 @@ function doShowAccountInfo(j) {
   htm += "Account Owner: " + format(j.name);
   htm += "🌾 Shell Farms: <a href='javascript:openRegisterBorgFarm()'>" +  format(j.nFarms) + "</a><span style='font-size:larger;'></span>"; 
   htm += getAddressSpot(j) +
-         "<br/>Balance: " + format(j.balance) +
+         getDogeDepositAddressHTML(j.doge) +
+         "<br/>Balance: " + format(j.balance) + getDogeBalanceHTML(j.doge) +
          "<br/>" + getSearchHTML() +
          "</div>";
 

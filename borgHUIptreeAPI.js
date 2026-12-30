@@ -45,6 +45,15 @@ class BorgHUIptreeAPI {
 
   async _httpRequestRaw(url, { method = "GET", headers = {} } = {}, body = null, timeout = 180000) {
     return new Promise((resolve) => {
+      let finished = false;
+      let timer = null;
+      const finish = (value) => {
+        if (finished) return;
+        finished = true;
+        if (timer) clearTimeout(timer);
+        resolve(value);
+      };
+
       const urlObj = new URL(url);
       const lib = urlObj.protocol === "https:" ? https : http;
 
@@ -65,13 +74,21 @@ class BorgHUIptreeAPI {
           const raw = Buffer.concat(chunks).toString("utf8");
           let json = null;
           try { json = JSON.parse(raw); } catch {}
-          resolve({ error: false, status: res.statusCode, url, raw, json });
+          finish({ error: false, status: res.statusCode, url, raw, json });
         });
       });
 
-      req.on("error", (err) => {
-        resolve({ error: err.message, status: null, url, raw: null, json: null });
+      req.on("timeout", () => {
+        req.destroy();
+        finish({ error: "timeout", status: null, url, raw: null, json: null });
       });
+      req.on("error", (err) => {
+        finish({ error: err.message, status: null, url, raw: null, json: null });
+      });
+      timer = setTimeout(() => {
+        req.destroy();
+        finish({ error: "timeout", status: null, url, raw: null, json: null });
+      }, Number(timeout) + 500);
 
       if (body) req.write(body);
       req.end();
@@ -323,6 +340,43 @@ class BorgHUIptreeAPI {
     return this._postJSON("btraderOrganCell", {
       msg: { req: "match", data: { token, currency } }
     });
+  }
+  // ------------------------------------------------------------
+  // BORG DOGE NODE
+  // ------------------------------------------------------------
+  dogeNodes() {
+    if (!this.net || !this.net.portal || typeof this.net.portal.getPortalsAll !== "function") {
+      return [];
+    }
+    const portal = this.net.portal.getPortalsAll("borgDogeNodeCell");
+    if (!portal || !Array.isArray(portal.nodes)) return [];
+    const defaultPort = Number(portal.port) || 11404;
+    return portal.nodes
+      .map((node) => {
+        if (typeof node === "string") return { ip: node, port: defaultPort };
+        return { ip: node && node.ip, port: Number(node && node.port) || defaultPort };
+      })
+      .filter((node) => typeof node.ip === "string" && node.ip.length > 0);
+  }
+
+  async dogeRequest(host, port, req, timeout = 8000) {
+    const msgObj = { msg: { req } };
+    msgObj.borgToken = this.net.wallet.getBorgToken();
+    const body = JSON.stringify(msgObj);
+    const url = `https://${host}:${port}/netREQ`;
+    return await this._httpRequestRaw(
+      url,
+      {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "Accept": "application/json",
+          "Content-Length": Buffer.byteLength(body)
+        }
+      },
+      body,
+      timeout
+    );
   }
   // ------------------------------------------------------------
   // FTREE (FILE TREE)

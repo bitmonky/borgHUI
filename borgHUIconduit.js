@@ -34,6 +34,7 @@ const {BorgHUIFileMgrUI} = require("./borgHUIFileMgrUI.js");
 const {BorgHUIMailUI}    = require("./borgHUIMailUI.js");
 const {BorgHUIGjexUI}    = require("./borgHUIgjexUI.js");
 const {BorgHUIGjexAPI}   = require("./borgHUIgjexAPI.js");
+const {BorgHUIDogeAPI}   = require("./borgHUIDogeAPI.js");
 const {BorgHUIBorgPay}   = require("./borgHUIBorgPay.js");
 const borgMnemonic       = require("./borgHUIMnemonic.js");
 const {SecureMnemonicStorage} = borgMnemonic;
@@ -244,6 +245,30 @@ class BorgPortal {
     } catch (error) {
       console.log("borgPortalsList Update.. file doesn't exist. Initializing empty portals list.");
       this.portals = [];
+    }
+    this.ensureDogePortalSeed();
+  }
+  ensureDogePortalSeed() {
+    if (!Array.isArray(this.portals)) this.portals = [];
+    let doge = this.portals.find((portal) => portal.netName === 'borgDogeNodeCell');
+    if (!doge) {
+      doge = { netName: 'borgDogeNodeCell', recpPort: 11404, activeNodes: [] };
+      this.portals.push(doge);
+    }
+    if (!Array.isArray(doge.activeNodes)) doge.activeNodes = [];
+    if (!Number(doge.recpPort) || Number(doge.recpPort) <= 0) doge.recpPort = 11404;
+
+    if (doge.activeNodes.length === 0) {
+      const seedIps = (process.env.BORGHUI_DOGE_NODE_IPS ||
+        '172.105.22.200,172.105.98.225,23.92.26.62')
+        .split(',')
+        .map((ip) => ip.trim())
+        .filter(Boolean);
+      for (const ip of seedIps) {
+        if (!doge.activeNodes.some((node) => node.ip === ip)) {
+          doge.activeNodes.push({ ip, date: Date.now() });
+        }
+      }
     }
   }
   testConnect(url,netName) {
@@ -457,6 +482,7 @@ class bitMonkyWSrv extends  EventEmitter {
     this.MailUI     = new BorgHUIMailUI(this);
     this.GjexUI     = new BorgHUIGjexUI(this);
     this.GjexAPI    = new BorgHUIGjexAPI(this);
+    this.DogeAPI    = new BorgHUIDogeAPI(this);
     this.BPay       = new BorgHUIBorgPay(this);
     this.wallet     = new bitMonkyWallet(this);
     this.wcj        = null; // wallet conf json data; 
@@ -679,6 +705,8 @@ class bitMonkyWSrv extends  EventEmitter {
 
     this.srv.listen(port,'localhost');
     console.log('bitMonky Wallet Server running at http://localhost:'+port);
+    // Find or open the DOGE ledger account without delaying the local UI.
+    this.DogeAPI.start(this.wallet.ownMUID);
   }
   getBorgMasterID(){
     return '1B1xrS6Xi6uhCoXcH8UzSETk81S2pmpWjQ';
@@ -1670,6 +1698,7 @@ class bitMonkyWallet{
      console.log('changeWallet',j.wallet.ownMUID); 
      if (j.wallet.ownMUID == 'useDefault'){
         this.openWallet();
+        if (this.net && this.net.DogeAPI) this.net.DogeAPI.start(this.ownMUID);
         j.result = true;
         console.log('result',JSON.stringify(j));
         res.end(JSON.stringify(j));
@@ -1681,6 +1710,7 @@ class bitMonkyWallet{
       this.ownMUID       = j.wallet.ownMUID;
       this.walletCipher  = j.wallet.walletCipher;
       this.signingKey    = ec.keyFromPrivate(this.privateKey);
+      if (this.net && this.net.DogeAPI) this.net.DogeAPI.start(this.ownMUID);
       j.result = true;
       res.end(JSON.stringify(j));
    }
@@ -1859,6 +1889,7 @@ class bitMonkyWallet{
             // Save wallet
             this.writeWallet();
             this.newWallet = false;
+            if (this.net && this.net.DogeAPI) this.net.DogeAPI.start(this.ownMUID);
 
             return {
                 success: true,
@@ -2608,7 +2639,6 @@ class bitMonkyWallet{
       `var pairQuote     = ${JSON.stringify(ctx.pairQuote)};\n` +
       `var baseBalance   = ${JSON.stringify(balances.baseBalance)};\n` +
       `var quoteBalance  = ${JSON.stringify(balances.quoteBalance)};\n` +
-      `var mockDoge      = ${balances.mockDoge ? 'true' : 'false'};\n` +
       `var fiatPerQuote  = ${JSON.stringify(Number(ctx.fiatPerQuote) || 0)};\n` +
       `var queryString   = ${JSON.stringify(m.url)};\n\n` +
       jsCode;
@@ -2823,6 +2853,8 @@ class bitMonkyWallet{
   }
   async doSendAccountInfo(m,res){
     let j = await this.net.BPay.doSendBorgPayRecentTrans(m);
+    j.doge = this.net.DogeAPI ? this.net.DogeAPI.getSummary() : null;
+    j.dogeDepositAddress = j.doge && j.doge.dogeAddress ? j.doge.dogeAddress : null;
     if (this.net.wcj?.hasFarm === true){
       j.myFarms = this.net.PTree.mailTreeGetFarms(this.ownMUID);
     }
