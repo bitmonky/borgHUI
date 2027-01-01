@@ -3230,20 +3230,31 @@ class bitMonkyWallet{
        this.sendPostRequest(msg,div,service);
      }
    }
-   getBorgToken(){
-     const reqId   = crypto.randomUUID();
-     const reqTime = Date.now();
-     const btok    = `${this.ownMUID}-${reqTime}-${reqId}`;
+    getBorgToken(msg=null){
+      const reqId   = crypto.randomUUID();
+      const reqTime = Date.now();
+      const btok    = `${this.ownMUID}-${reqTime}-${reqId}`;
+      let msgHash   = null;
+      if (msg && typeof msg === 'object') {
+        if (msg.timestamp === undefined || msg.timestamp === null) msg.timestamp = reqTime;
+        msgHash = this.calculateHash(JSON.stringify({
+          req: msg.req || 'unknown',
+          data: msg.data || msg,
+          timestamp: msg.timestamp
+        }));
+      }
+      const signedPayload = msgHash ? `${btok}-${msgHash}` : btok;
 
-     const borgToken = {
-       reqId   : reqId,
+      const borgToken = {
+        reqId   : reqId,
        reqTime : reqTime,
        Address : this.ownMUID,
-       sesTok  : btok,
-       pubKey  : this.publicKey,
-       sesSig  : this.signMsg(btok),
-     }
-     return borgToken;
+        sesTok  : btok,
+        pubKey  : this.publicKey,
+        sesSig  : this.signMsg(signedPayload),
+      }
+      if (msgHash) borgToken.msgHash = msgHash;
+      return borgToken;
    }
    sendPostRequest(msg,wres=null,service=null,redirectCount=0){
      return new Promise((resolve) => { 

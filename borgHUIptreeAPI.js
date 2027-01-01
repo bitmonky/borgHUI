@@ -99,7 +99,7 @@ class BorgHUIptreeAPI {
     const service = await this._selectPortal(portalName,'POST');
     const url = this._buildURL(service);
     //console.log(`_postJSON():: url`,portalName,url);
-    msgObj.borgToken = this.net.wallet.getBorgToken();
+    msgObj.borgToken = this.net.wallet.getBorgToken(msgObj.msg);
 
     const body = JSON.stringify(msgObj);
     return this._httpRequestRaw(
@@ -361,7 +361,7 @@ class BorgHUIptreeAPI {
 
   async dogeRequest(host, port, req, timeout = 8000) {
     const msgObj = { msg: { req } };
-    msgObj.borgToken = this.net.wallet.getBorgToken();
+    msgObj.borgToken = this.net.wallet.getBorgToken(msgObj.msg);
     const body = JSON.stringify(msgObj);
     const url = `https://${host}:${port}/netREQ`;
     return await this._httpRequestRaw(

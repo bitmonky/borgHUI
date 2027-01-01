@@ -52,34 +52,40 @@ class BorgHUIWebSocket extends EventEmitter {
   }
   // ============ BorgChat API =====================
   async doCreateChannel(j){
-    const borgToken = this.net.wallet.getBorgToken();
+    const msg = { req: 'createBorgChannel', data: j.data };
+    const borgToken = this.net.wallet.getBorgToken(msg);
 
     this.send({
       type     : 'req',
       req      : 'createBorgChannel',
-      data     : j.data,
+      data     : msg.data,
+      msg      : msg,
       borgToken: borgToken
     });
     return false;
   }
   async doChatFindChannels(j){
-    const borgToken = this.net.wallet.getBorgToken();
+    const msg = { req: 'findChannel', data: j };
+    const borgToken = this.net.wallet.getBorgToken(msg);
 
     this.send({
       type     : 'req',
       req      : 'findChannel',
-      data     : j,
+      data     : msg.data,
+      msg      : msg,
       borgToken: borgToken
     });
     return false;
   }
   async openBorgChannelById(chanID){
-    const borgToken = this.net.wallet.getBorgToken();
+    const msg = { req: 'openBorgChannelById', chanID };
+    const borgToken = this.net.wallet.getBorgToken(msg);
 
     this.send({
       type     : 'req',
       req      : 'openBorgChannelById',
       chanID   : chanID,
+      msg      : msg,
       borgToken: borgToken
     });
     return false;
@@ -211,14 +217,16 @@ class BorgHUIWebSocket extends EventEmitter {
   // ============ AUTHENTICATION ============
 
   _authenticate() {
-    const borgToken = this.net.wallet.getBorgToken();
     const data = {
       isRedirect : this.isRedirect
     }
-    borgToken.data = data; 
+    const msg = { req: 'authenticate', data };
+    const borgToken = this.net.wallet.getBorgToken(msg);
+    borgToken.data = data;
     console.log(`_authenticate():: send borgToken`,borgToken);
     this.send({
       type       : 'auth',
+      msg        : msg,
       borgToken  : borgToken,
     });
     this.isRedirect = false;

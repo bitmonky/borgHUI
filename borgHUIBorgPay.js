@@ -1,3 +1,10 @@
+function sortBorgPayTransactionsNewestFirst(a, b) {
+  const at = Number(a && a.pledUnixTime) || 0;
+  const bt = Number(b && b.pledUnixTime) || 0;
+  if (at !== bt) return bt - at;
+  return String((b && b.pledTx) || '').localeCompare(String((a && a.pledTx) || ''));
+}
+
 class BorgHUIBorgPay {
    constructor(net) {
      this.net = net;
@@ -96,7 +103,10 @@ class BorgHUIBorgPay {
         </tr>
     `;
     console.log(`trans`,trans);
-    for (const t of trans.json.transactions) {
+    const txList = Array.isArray(trans && trans.json && trans.json.transactions)
+      ? [...trans.json.transactions].sort(sortBorgPayTransactionsNewestFirst)
+      : [];
+    for (const t of txList) {
       const bal = (t.pledFromAdr === uAdr)
         ? t.pledFrBalance
         : t.pledToBalance;
@@ -140,4 +150,3 @@ http://localhost/netREQ/msg=%7B%22req%22:%22getFileFromRepo%22,%22url%22:%22/whz
   }
 };
 module.exports.BorgHUIBorgPay = BorgHUIBorgPay;
-

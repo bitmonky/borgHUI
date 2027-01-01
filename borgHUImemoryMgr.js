@@ -1705,10 +1705,10 @@ class BorgHUImemoryMgr {
      const endPoint = service.endPoint;
      const toHost   = service.host;
      const https    = require('https');
-     const borgToken  = this.net.wallet.getBorgToken();
      msg.errCount = 0;
      msg.sentTime = Date.now();
      msg.service  = service;
+     const borgToken  = this.net.wallet.getBorgToken(msg);
 
      const pmsg = {msg : msg,borgToken : borgToken }
      const data = JSON.stringify(pmsg);
@@ -1838,6 +1838,8 @@ class BorgHUImemoryMgr {
     shard.service  = service;
     let emitError  = null;
     const data     = shard.shard;
+    const storeTokenMsg = { req: 'storeToken' };
+    const storeBorgToken = this.net.wallet.getBorgToken(storeTokenMsg);
 
     const params = new URLSearchParams({
       hash    : shard.hash,         // canonical shard hash
@@ -1851,7 +1853,7 @@ class BorgHUImemoryMgr {
       fptr    : shard.fptr,
       index   : shard.shardIdx,
       from    : shard.from,
-      borgToken : JSON.stringify(this.net.wallet.getBorgToken())
+      borgToken : JSON.stringify(storeBorgToken)
     });
 
     const endPoint = `${service.endPoint}?${params.toString()}`;

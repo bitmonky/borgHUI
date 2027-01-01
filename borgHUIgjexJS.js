@@ -471,7 +471,7 @@ function renderOrderBook() {
   } else {
     for (var i = sRows.length - 1; i >= 0; i--) sh += gjexBookRowHTML('sell', sRows[i], maxS);
   }
-  sh += "<div class='gjexBookTotal'>Total: " + gjexUnitsShort(maxS) + " " + gjexEscape(pairBase) + "</div>";
+  sh += "<div class='gjexBookTotal'>Total: " + gjexUnitsShort(maxS) + " " + gjexEscape(pairQuote) + "</div>";
   sells.innerHTML = sh;
 
   var bh = "<div class='gjexBookTitle'>Buy Orders</div>";
